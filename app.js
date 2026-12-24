@@ -1,6 +1,7 @@
 import { parseNum, garment, pattern } from './calc.js';
 import * as store from './store.js';
 import { openSurprise, firstTime } from './surprise.js';
+import { disegno } from './disegni.js';
 
 const $ = (s, root = document) => root.querySelector(s);
 const view = $('#view');
@@ -10,53 +11,47 @@ const signed = (n) => (n > 0 ? '+' : n < 0 ? '−' : '') + fmt(Math.abs(n));
 
 const TYPES = { maglione: 'Maglione', cardigan: 'Cardigan', maglietta: 'Maglietta', top: 'Top' };
 const FITS = { aderente: 'Aderente', classico: 'Classico', morbido: 'Morbido', oversize: 'Oversize' };
-const NOTES = {
-  maglione: 'Il capo più semplice da portare: l’agio decide se cade morbido o oversize.',
-  cardigan: 'Si porta aperto sopra un altro strato, quindi vuole più agio del maglione.',
-  maglietta: 'Meno aderente di un top: lascia spazio per muoversi e per il cotone che non cede.',
-  top: 'Il più vicino al corpo. Con un filato elastico funziona anche l’agio negativo.',
+// Misure che si toccano sul figurino: [nome, come si prende].
+const MIS = {
+  bust: ['Giro del busto', 'Il giro più pieno, all’altezza del petto, metro morbido e non stretto.'],
+  arm: ['Giro del braccio', 'Il bicipite, a metà tra spalla e gomito.'],
+  length: ['Lunghezza', 'Dalla spalla fino a dove vuoi che arrivi il bordo.'],
+  sleeve: ['Lunghezza manica', 'Dalla punta della spalla al polso, braccio leggermente piegato.'],
+  short: ['Lunghezza manica', 'Dalla punta della spalla a dove vuoi che finisca.'],
+  shoulders: ['Spalle', 'Da una punta della spalla all’altra, sulla schiena.'],
+  neck: ['Scollo', 'Larghezza dell’apertura del collo.'],
 };
+let chosen = null;
 
 // Valori inseriti (testo grezzo), ricordati tra un'apertura e l'altra.
 let saved = {};
 try { saved = JSON.parse(localStorage.getItem('misure.form')) || {}; } catch { /* si riparte da zero */ }
-const form = { bust: '', arm: '', type: 'maglione', fit: 'classico', gauge: '22', rows: '30', length: '', patternGauge: '', patternSts: '', multiple: '1', ...saved };
+const form = { bust: '', arm: '', type: 'maglione', fit: 'classico', gauge: '22', rows: '30', length: '', sleeve: '', short: '', shoulders: '', neck: '', patternGauge: '', patternSts: '', multiple: '1', ...saved };
 const persist = () => { try { localStorage.setItem('misure.form', JSON.stringify(form)); } catch { /* spazio pieno: resta in memoria */ } };
 
 const input = (key, label, unit, hint = '') => `<label class="input"><span>${label}</span><span class="unit">
   <input class="field" name="${key}" inputmode="decimal" autocomplete="off" placeholder="—" value="${esc(form[key])}"><i>${unit}</i></span>${hint && `<small>${hint}</small>`}</label>`;
 const stat = (label, value, unit) => `<div class="stat"><span>${label}</span><b>${fmt(value)}</b><small>${unit}</small></div>`;
 const numbers = () => Object.fromEntries(['bust', 'arm', 'gauge', 'rows', 'length', 'patternGauge', 'patternSts', 'multiple'].map((k) => [k, parseNum(form[k])]));
-const currentGarment = () => garment({ ...numbers(), type: form.type, fit: form.fit });
+// Il top non ha maniche: il giro braccio non serve.
+const currentGarment = () => garment({ ...numbers(), ...(form.type === 'top' && { arm: parseNum(form.arm) || 1 }), type: form.type, fit: form.fit });
 
-const stats = (r) => `<div class="stats">
+const stats = (r, type) => `<div class="stats">
   ${stat('Da avviare', r.sts, 'maglie')}${stat('Davanti e dietro', r.half, 'maglie a metà')}
-  ${stat('Giro manica', r.sleeveCm, 'cm')}${stat('Maglie manica', r.sleeveSts, 'maglie')}
+  ${type === 'top' ? '' : stat('Giro manica', r.sleeveCm, 'cm') + stat('Maglie manica', r.sleeveSts, 'maglie')}
   ${r.rowCount ? stat('In altezza', r.rowCount, 'ferri') : ''}</div>`;
 
 const screens = {
-  misure: () => `<section class="card">
-    <h2 class="t-title-2 serif">Due numeri e basta</h2>
-    <p class="t-secondary">Per maglioni, cardigan, magliette e top servono solo il giro del busto e quello del braccio. Prendili una volta, li ritrovi sempre.</p>
-    ${input('bust', 'Giro del busto', 'cm', 'Il giro più pieno, all’altezza del petto, metro morbido e non stretto.')}
-    ${input('arm', 'Giro del braccio', 'cm', 'Il bicipite, a metà tra spalla e gomito. Serve per la manica.')}
-    <p class="status" id="out" role="status"></p>
-    <button class="btn btn--prominent btn--block" data-go="calcola">Calcola un capo</button></section>`,
-
-  calcola: () => `<section class="card">
-    <h2 class="t-title-2 serif">Che cosa stai facendo</h2>
-    <div class="choices">${Object.entries(TYPES).map(([k, v]) => `<button class="choice" data-type="${k}" aria-pressed="${form.type === k}">${v}</button>`).join('')}</div>
-    <p class="hint">${NOTES[form.type]}</p>
-    <h3 class="t-headline">Come deve cadere</h3>
+  calcola: () => `<div class="segmented tipi" role="group" aria-label="Capo">${Object.entries(TYPES).map(([k, v]) => `<button data-type="${k}" aria-pressed="${form.type === k}">${v}</button>`).join('')}</div>
+    <div id="figurino"></div>
+    <div id="editor"><p class="hint">Tocca una misura sul disegno per scriverla.</p></div>
+    <p id="out" class="riassunto" aria-live="polite"></p>
     <div class="segmented" role="group" aria-label="Vestibilità">${Object.entries(FITS).map(([k, v]) => `<button data-fit="${k}" aria-pressed="${form.fit === k}">${v}</button>`).join('')}</div>
-    ${input('gauge', 'Maglie per 10 cm', 'm', 'Contale al centro del campione lavato e asciutto, senza tirare.')}
-    <details ${form.length ? 'open' : ''}><summary>Ferri e lunghezza</summary><div class="pair">
-      ${input('rows', 'Ferri per 10 cm', 'ferri')}${input('length', 'Lunghezza del capo', 'cm', 'Dal bordo inferiore alla spalla.')}</div></details>
-  </section><div id="out" aria-live="polite"></div>
-  <section class="card" id="saveBox" hidden>
-    <label class="input"><span>Nome del capo</span><input class="field" id="workName" maxlength="60"></label>
-    <button class="btn btn--prominent btn--block" id="save">Salva il capo</button>
-    <p class="status" id="saveMsg" role="status"></p></section>`,
+    <div class="pair">${input('gauge', 'Maglie in 10 cm', 'm')}${input('rows', 'Ferri in 10 cm', 'ferri')}</div>
+    <div id="saveBox" hidden>
+      <label class="input"><span>Nome del capo</span><input class="field" id="workName" maxlength="60"></label>
+      <button class="btn btn--prominent btn--block" id="save">Salva il capo</button>
+      <p class="status" id="saveMsg" role="status"></p></div>`,
 
   schema: () => `<section class="card">
     <h2 class="t-title-2 serif">Adatta uno schema</h2>
@@ -73,17 +68,15 @@ const screens = {
 // Aggiorna solo i risultati, così la tastiera dell'iPhone non si chiude.
 function update() {
   const out = $('#out');
-  if (tab === 'misure') out.textContent = parseNum(form.bust) && parseNum(form.arm) ? '✓ Misure salvate' : '';
   if (tab === 'calcola') {
     const r = currentGarment();
+    const values = Object.fromEntries(Object.keys(MIS).map((k) => [k, parseNum(form[k]) ? fmt(parseNum(form[k])) : '']));
+    $('#figurino').innerHTML = disegno(form.type, values, chosen);
     $('#saveBox').hidden = !r;
     $('#workName').placeholder = `${TYPES[form.type]} ${form.fit}`;
-    out.innerHTML = r ? `<section class="card result">
-      <h3 class="t-headline">Il tuo capo: ${TYPES[form.type].toLowerCase()}</h3>
-      <p><span class="big">${fmt(r.circ)}</span> cm di circonferenza</p>
-      <p class="t-subhead">${signed(r.ease)} cm di agio sul busto. L’intervallo tipico va da ${signed(r.range[0])} a ${signed(r.range[1])} cm.</p>
-      ${stats(r)}<p class="t-footnote">Confronta la circonferenza con la misura finita dello schema, non con quella del tuo corpo.</p></section>`
-      : `<section class="card"><p>Per il risultato servono busto, braccio e tensione.</p>${parseNum(form.bust) && parseNum(form.arm) ? '' : '<button class="btn btn--tinted" data-go="misure">Inserisci le misure</button>'}</section>`;
+    const manica = form.type === 'top' ? '' : ` · manica ${fmt(r?.sleeveSts ?? 0)} maglie`;
+    out.innerHTML = r ? `<b>${fmt(r.sts)}</b> maglie da avviare<br><span>capo finito ${fmt(r.circ)} cm (${signed(r.ease)})${manica}${r.rowCount ? ` · ${fmt(r.rowCount)} ferri` : ''}</span>`
+      : `<span>Per il risultato servono busto${form.type === 'top' ? '' : ', braccio'} e maglie in 10 cm.</span>`;
   }
   if (tab === 'schema') {
     const r = pattern(numbers());
@@ -117,7 +110,7 @@ function showWork(w) {
   <section class="card">
     <h2 class="t-title-2 serif">${esc(w.name)}</h2>
     <p class="t-secondary">${TYPES[i.type] ?? ''} ${esc(i.fit)} · busto ${esc(i.bust)} cm · braccio ${esc(i.arm)} cm · tensione ${esc(i.gauge)}</p>
-    ${stats(w.result)}
+    ${stats(w.result, i.type)}
     ${w.photo?.startsWith('data:image/') ? `<img class="photo" alt="Foto del lavoro" src="${esc(w.photo)}">` : ''}
     <label class="btn btn--tinted btn--block">${w.photo ? 'Cambia foto' : 'Aggiungi foto'}<input type="file" id="photo" accept="image/*" class="visually-hidden"></label>
     <label class="input"><span>Note</span><textarea class="field" id="note" placeholder="Filato, colore, dove sei arrivata…">${esc(w.note)}</textarea></label>
@@ -144,8 +137,17 @@ function showWork(w) {
   };
 }
 
-let tab = 'misure';
+// Tocco su una quota: apre il campo sotto il disegno.
+function choose(key) {
+  chosen = key;
+  $('#editor').innerHTML = input(key, MIS[key][0], 'cm', MIS[key][1]);
+  update();
+  $('#editor input').focus();
+}
+
+let tab = 'calcola';
 function render() {
+  chosen = null;
   view.innerHTML = screens[tab]();
   view.style.animation = 'none'; view.offsetHeight; view.style.animation = '';
   document.querySelectorAll('.tab').forEach((b) => b.dataset.tab === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
@@ -160,6 +162,8 @@ view.addEventListener('input', (e) => {
 });
 
 view.addEventListener('click', async (e) => {
+  const q = e.target.closest('[data-m]');
+  if (q) return choose(q.dataset.m);
   const b = e.target.closest('button');
   if (!b) return;
   if (b.dataset.go) return go(b.dataset.go);
@@ -170,9 +174,9 @@ view.addEventListener('click', async (e) => {
     const result = currentGarment();
     if (!result) return;
     b.disabled = true;
-    const { bust, arm, type, fit, gauge, rows, length } = form;
+    const { bust, arm, type, fit, gauge, rows, length, sleeve, short, shoulders, neck } = form;
     try {
-      await store.saveWork({ id: crypto.randomUUID(), name: $('#workName').value.trim() || $('#workName').placeholder, date: Date.now(), input: { bust, arm, type, fit, gauge, rows, length }, result, note: '', photo: '', done: false });
+      await store.saveWork({ id: crypto.randomUUID(), name: $('#workName').value.trim() || $('#workName').placeholder, date: Date.now(), input: { bust, arm, type, fit, gauge, rows, length, sleeve, short, shoulders, neck }, result, note: '', photo: '', done: false });
       $('#saveMsg').textContent = '✓ Salvato nei tuoi capi';
     } catch { $('#saveMsg').textContent = 'Non sono riuscita a salvare. Riprova.'; }
     b.disabled = false;
@@ -184,6 +188,11 @@ view.addEventListener('click', async (e) => {
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
+});
+
+view.addEventListener('keydown', (e) => {
+  const q = e.target.closest('[data-m]');
+  if (q && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); choose(q.dataset.m); }
 });
 
 view.addEventListener('change', async (e) => {
