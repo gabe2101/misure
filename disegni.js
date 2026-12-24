@@ -48,12 +48,17 @@ const QUOTE = {
 
 const percorsi = (lista, extra = '') => lista.map((d) => `<path d="${d}"${extra}/>`).join('');
 
-// valori: { chiave: testo } — stringa vuota se manca.
+// valori: { chiave: testo } — stringa vuota se manca. Senza valori: solo il capo, senza quote.
 export function disegno(tipo, valori, scelta) {
   const c = CAPI[tipo], q = QUOTE[tipo];
   const meta = `<path d="${c.sagoma}" fill="#fff" stroke-width="1.5"/>
     <g fill="none">${percorsi(c.cuciture)}${percorsi(c.dettagli)}
     <path d="${c.coste}" stroke-width=".5" opacity=".55"/>${percorsi(c.punti || [], ' stroke-dasharray="2.5 2" stroke-width=".7"')}</g>`;
+  const capo = `<g stroke="#2b2226" stroke-linejoin="round" stroke-linecap="round" stroke-width="1">
+      <g>${meta}</g><g transform="scale(-1 1)">${meta}</g>
+      <g fill="#fff">${c.centro || ''}</g>
+    </g>`;
+  if (!valori) return `<svg viewBox="-160 25 320 330" aria-hidden="true">${capo}</svg>`;
   const quota = (chiave, nome, linea, x, y, ancora = 'middle') => {
     const v = valori[chiave];
     const sx = ancora === 'start' ? x - 4 : x - 30;
@@ -66,10 +71,7 @@ export function disegno(tipo, valori, scelta) {
   const [ax, ay, bx, by] = q.braccio || [];
   const manica = tipo === 'maglietta' ? 'short' : 'sleeve';
   return `<svg viewBox="-180 0 360 380" aria-label="Figurino: ${tipo}">
-    <g stroke="#2b2226" stroke-linejoin="round" stroke-linecap="round" stroke-width="1">
-      <g>${meta}</g><g transform="scale(-1 1)">${meta}</g>
-      <g fill="#fff">${c.centro || ''}</g>
-    </g>
+    ${capo}
     ${quota('neck', 'Scollo', 'M-34 28H34M-34 24v8M34 24v8', 0, 14)}
     ${quota('shoulders', 'Spalle', `M${-q.meta} ${q.spalle}H${q.meta}`, -18, q.spalle + 20)}
     ${quota('bust', 'Busto', `M${-q.lato} ${q.busto}H${q.lato}`, -18, q.busto + 20)}

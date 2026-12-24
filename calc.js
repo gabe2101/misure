@@ -40,3 +40,55 @@ export function pattern({ patternGauge, patternSts, gauge, multiple }) {
     diffPct: Math.round((gauge / patternGauge - 1) * 100),
   };
 }
+
+const LONG = { maglione: 'sleeve', cardigan: 'sleeve', maglietta: 'short', top: null };
+
+// Percorso di un nuovo progetto: prima le due misure standard, poi quelle facoltative.
+export const required = (type) => (type === 'top' ? ['bust'] : ['bust', 'arm']);
+export const optional = (type) => ['neck', 'shoulders', 'length', LONG[type]].filter(Boolean);
+export const steps = (type) => ['tipo', ...required(type), ...optional(type), 'calcolo', 'nome'];
+
+// Tabella del Craft Yarn Council, per spessore del filo (0-7): [maglie in 10 cm min, max, mm min, max].
+const YARN = {
+  ferri: [[33, 40, 1.5, 2.25], [27, 32, 2.25, 3.25], [23, 26, 3.25, 3.75], [21, 24, 3.75, 4.5], [16, 20, 4.5, 5.5], [12, 15, 5.5, 8], [7, 11, 8, 12.75], [5, 6, 12, 15]],
+  uncinetto: [[32, 42, 1.4, 2.25], [21, 32, 2.25, 3.25], [16, 20, 3.5, 4.5], [12, 17, 4.5, 5.5], [11, 14, 5.5, 6.5], [8, 11, 6.5, 9], [7, 9, 9, 15], [4, 6, 15, 16]],
+};
+const ROWS = { ferri: 1.35, uncinetto: 1.15 }; // giri per maglia: rapporto tipico a maglia rasata e maglia bassa
+
+export const needleRange = (tool, yarn) => YARN[tool]?.[yarn]?.slice(2);
+
+// Il campione, se c'è, vince sempre. Altrimenti si stima da filo e ferri: più grossi i ferri, meno maglie.
+export function tension(input) {
+  const gauge = parseNum(input.gauge), rows = parseNum(input.rows);
+  if (gauge) return { gauge, rows, estimated: false };
+  const tool = YARN[input.tool] ? input.tool : 'ferri', size = parseNum(input.needle), row = input.yarn && YARN[tool][input.yarn];
+  if (!size || !row) return { gauge: null, rows, estimated: false };
+  const [min, max, thin, thick] = row;
+  const k = Math.min(1, Math.max(0, (size - thin) / (thick - thin)));
+  const sts = max - k * (max - min);
+  return { gauge: sts, rows: rows || sts * ROWS[tool], estimated: true };
+}
+
+// Dal testo inserito al risultato. Il top non ha maniche: il giro braccio non serve.
+export function compute(input) {
+  const n = Object.fromEntries(['bust', 'arm', 'length'].map((k) => [k, parseNum(input[k])]));
+  if (input.type === 'top') n.arm ||= 1;
+  return garment({ ...n, ...tension(input), type: input.type, fit: input.fit });
+}
+
+// Righe del riepilogo: [nome, cm, quanti, unità]. Spalle, scollo e manica sono conversioni dirette dai cm.
+export function summary(input, r) {
+  const { gauge, rows } = tension(input);
+  const line = (label, key, per, unit) => {
+    const cm = parseNum(input[key]);
+    return cm && [label, cm, per ? Math.round(cm * per / 10) : null, unit];
+  };
+  return [
+    ['Busto finito', r.circ, r.sts, 'maglie'],
+    input.type !== 'top' && ['Giro manica', r.sleeveCm, r.sleeveSts, 'maglie'],
+    line('Scollo', 'neck', gauge, 'maglie'),
+    line('Spalle', 'shoulders', gauge, 'maglie'),
+    line('Lunghezza', 'length', rows, input.tool === 'uncinetto' ? 'righe' : 'ferri'),
+    LONG[input.type] && line('Manica', LONG[input.type], rows, input.tool === 'uncinetto' ? 'righe' : 'ferri'),
+  ].filter(Boolean);
+}
