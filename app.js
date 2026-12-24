@@ -239,12 +239,12 @@ async function addPhotos(files) {
 const viewer = document.body.appendChild(Object.assign(document.createElement('dialog'), { id: 'fotoGrande' }));
 function openPhoto(p) {
   viewer.innerHTML = `<img alt="Foto del ${day(p.date)}" src="${esc(p.data)}"><p>${day(p.date)}</p>
-    <div class="azioni"><button class="btn btn--tinted" id="removePhoto">Elimina</button><button class="btn btn--prominent" id="closePhoto">Chiudi</button></div>`;
+    <div class="azioni"><button class="btn btn--tinted" id="removePhoto">Elimina</button><button class="btn btn--prominent" id="closePhoto" autofocus>Chiudi</button></div>`;
   $('#closePhoto').onclick = () => viewer.close();
   $('#removePhoto').onclick = async () => {
     try { await store.deletePhoto(p); if (tab === 'scheda') await cover(current); } catch { return; }
     viewer.close();
-    showPhotos('Foto eliminata. La ritrovi per 30 giorni in Dati.');
+    showPhotos(tab === 'scheda' ? 'Foto eliminata. La ritrovi per 30 giorni in Dati.' : 'Foto eliminata.');
   };
   viewer.showModal();
 }
@@ -256,7 +256,7 @@ function showWork(w, message = '') {
   current = w;
   frame();
   const i = w.input;
-  view.innerHTML = `<button class="btn btn--plain" data-go="progetti">‹ Progetti</button>
+  view.innerHTML = `<button class="btn btn--plain scheda-indietro" data-go="progetti">‹ Progetti</button>
   <h2 class="t-title-1 serif">${esc(w.name)}</h2>
   <p class="t-secondary">${[TYPES[i.type], i.fit, i.gauge && `${i.gauge} maglie in 10 cm`, YARNS[i.yarn || -1] && `filo ${YARNS[i.yarn].toLowerCase()}`, i.needle && `${toolOf(i)} ${i.needle} mm`].filter(Boolean).map(esc).join(' · ')}</p>
   ${TYPES[i.type] ? `<div id="figurino" class="fermo">${drawing(i)}</div>${result(i, w.result)}
@@ -320,10 +320,14 @@ function move(by) {
 
 async function save() {
   const { id, name, step, photos: _, ...data } = draft;
-  const old = works.find((w) => w.id === id);
-  const w = { note: '', photo: '', done: false, date: Date.now(), ...old, id, name: name?.trim() || `${TYPES[data.type]} ${data.fit}`, input: data, result: compute(data) };
+  let w;
   $('#next').disabled = true;
-  try { await cover(w); } catch { $('#saveMsg').textContent = 'Non sono riuscita a salvare. Riprova.'; $('#next').disabled = false; return; }
+  try {
+    // dal database, non dall'elenco in memoria: può mancare l'ultima nota
+    const old = (await store.listWorks()).find((x) => x.id === id);
+    w = { note: '', done: false, date: Date.now(), ...old, id, name: name?.trim() || `${TYPES[data.type]} ${data.fit}`, input: data, result: compute(data) };
+    await cover(w);
+  } catch { $('#saveMsg').textContent = 'Non sono riuscita a salvare. Riprova.'; $('#next').disabled = false; return; }
   navigator.storage?.persist?.();
   draft = null;
   keepDraft();
@@ -346,7 +350,7 @@ function render() {
   if (tab === 'progetti') showWorks(); else if (tab === 'dati') showData(); else update();
   showPhotos();
 }
-function go(next) { tab = next; render(); window.scrollTo(0, 0); }
+function go(next) { ready = null; tab = next; render(); window.scrollTo(0, 0); }
 window.addEventListener('popstate', () => { if (tab === 'nuovo') move(-1); else if (tab !== 'progetti') go('progetti'); });
 
 view.addEventListener('input', (e) => {
@@ -412,7 +416,7 @@ view.addEventListener('change', async (e) => {
   try {
     const n = await store.importWorks(e.target.files[0]);
     showData(n === 1 ? '✓ 1 progetto riportato' : `✓ ${n} progetti riportati`);
-  } catch { $('#copyMsg').textContent = 'Questo file non è una copia di Misure.'; }
+  } catch (err) { $('#copyMsg').textContent = err instanceof SyntaxError || err.message === 'File non valido' ? 'Questo file non è una copia di Misure.' : 'Non sono riuscita a rimettere i progetti. Riprova.'; }
 });
 
 document.querySelectorAll('.tab').forEach((b) => b.onclick = () => go(b.dataset.tab));

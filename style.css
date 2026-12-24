@@ -109,7 +109,7 @@ summary { min-height: 44px; display: flex; align-items: center; cursor: pointer;
 @keyframes bob { 50% { transform: translateY(-10px) rotate(6deg); } }
 #surprise { scrollbar-width: none; }
 .close { z-index: 3; }
-.regalo { display: block; width: 100%; height: calc(100% - env(safe-area-inset-top)); margin-top: env(safe-area-inset-top); border: 0; }
+.regalo { display: block; width: 100%; height: calc(100% - env(safe-area-inset-top) - env(safe-area-inset-bottom)); margin-top: env(safe-area-inset-top); border: 0; }
 
 @media (min-width: 900px) {
   .tabbar { display: flex; }
@@ -218,6 +218,11 @@ div.work { cursor: default; }
 .schema details { border-top: 1px solid rgba(214, 140, 165, .35); }
 .schema details .input, .schema details .hint { margin: 0 0 12px; }
 .schema .hint { font-size: 15px; line-height: 1.45; }
-.schema summary { justify-content: space-between; }
-.schema summary::after { content: "+"; font-size: 22px; font-weight: 400; }
-.schema details[open] summary::after { content: "−"; }
+summary { justify-content: space-between; }
+summary::after { content: "+"; font-size: 22px; font-weight: 400; }
+details[open] summary::after { content: "−"; }
+.scheda-indietro { margin-left: -8px; }
+#edit { margin-top: 14px; }
+#note { min-height: 150px; field-sizing: content; }
+.hint + .t-secondary { margin-top: 8px; }
+.serif { text-wrap: balance; }

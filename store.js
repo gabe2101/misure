@@ -30,13 +30,15 @@ function db() {
         };
       }
     };
-    req.onsuccess = () => { req.result.onversionchange = () => { req.result.close(); dbPromise = null; }; ok(req.result); };
+    req.onsuccess = () => { req.result.onclose = () => { dbPromise = null; }; req.result.onversionchange = () => { req.result.close(); dbPromise = null; }; ok(req.result); };
     req.onerror = () => { dbPromise = null; ko(req.error); };
   });
 }
 // Un'operazione riesce tutta o non cambia niente; "strict" aspetta che sia davvero scritta sul disco.
 async function run(names, mode, action) {
-  const tx = (await db()).transaction(names, mode, { durability: 'strict' });
+  const open = async () => (await db()).transaction(names, mode, { durability: 'strict' });
+  let tx;
+  try { tx = await open(); } catch { dbPromise = null; tx = await open(); } // iPhone può chiudere il database mentre l'app è in sottofondo
   return new Promise((ok, ko) => {
     let req;
     tx.oncomplete = () => ok(req?.result);

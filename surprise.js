@@ -10,10 +10,13 @@ const scene = (html) => {
   dialog.scrollTop = 0;
 };
 
+// Ritocchi alla pagina cifrata, senza doverla sigillare di nuovo.
+const TOUCHES = '<style>.finaltext .big{font-size:20px}.finaltext .small{font-size:16px}.continua{background:#b9544c}</style>';
+
 function play(html) {
   dialog.innerHTML = '';
   // isolata: può animarsi, ma non toccare i dati dell'app
-  const frame = Object.assign(document.createElement('iframe'), { className: 'regalo', title: 'La tua sorpresa', srcdoc: html });
+  const frame = Object.assign(document.createElement('iframe'), { className: 'regalo', title: 'La tua sorpresa', srcdoc: html + TOUCHES });
   frame.setAttribute('sandbox', 'allow-scripts');
   dialog.append(frame);
   window.onmessage = (e) => {
@@ -59,6 +62,7 @@ export async function openSurprise() {
 
 // Si apre da sola la prima volta, e solo se la sorpresa c'è davvero.
 export async function firstTime() {
+  if (navigator.standalone === false) return; // su iPhone parte dall'app nella Home, non da Safari
   try { if (localStorage.getItem('misure.seen')) return; } catch { return; }
   const blob = await load();
   if (!blob) return;
