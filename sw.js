@@ -1,5 +1,5 @@
 // Offline: prima la rete (così gli aggiornamenti arrivano), se manca la copia salvata.
-const CACHE = 'misure-v4';
+const CACHE = 'misure-v5';
 const FILES = ['./', 'index.html', 'apple-style.css', 'style.css', 'app.js', 'calc.js', 'disegni.js', 'store.js', 'surprise.js', 'vault.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
 
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then(async (c) => {

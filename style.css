@@ -214,3 +214,10 @@ body { background: transparent; }
 #out > h3 { margin: 28px 0 4px; }
 #out > .btn { margin-top: 12px; }
 div.work { cursor: default; }
+
+.schema details { border-top: 1px solid rgba(214, 140, 165, .35); }
+.schema details .input, .schema details .hint { margin: 0 0 12px; }
+.schema .hint { font-size: 15px; line-height: 1.45; }
+.schema summary { justify-content: space-between; }
+.schema summary::after { content: "+"; font-size: 22px; font-weight: 400; }
+.schema details[open] summary::after { content: "−"; }

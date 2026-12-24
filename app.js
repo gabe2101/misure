@@ -28,7 +28,7 @@ const MIS = {
 };
 
 // form: campi di "Schema". draft: il progetto che si sta creando, ricordato se l'app si chiude a metà.
-const form = { gauge: '22', patternGauge: '', patternSts: '', multiple: '1', ...read('misure.form') };
+const form = { gauge: '', patternGauge: '', patternSts: '', multiple: '', ...read('misure.form') };
 let draft = read('misure.bozza');
 if (draft && !TYPES[draft.type]) draft = null;
 if (draft) draft.id ??= crypto.randomUUID();
@@ -41,7 +41,6 @@ const values = () => (tab === 'nuovo' ? draft : form);
 
 const input = (key, label, unit, hint = '') => `<label class="input"><span>${label}</span><span class="unit">
   <input class="field" name="${key}" inputmode="decimal" autocomplete="off" placeholder="—" value="${esc(values()[key])}"><i>${unit}</i></span>${hint && `<small>${hint}</small>`}</label>`;
-const stat = (label, value, unit) => `<div class="stat"><span>${label}</span><b>${fmt(value)}</b><small>${unit}</small></div>`;
 const day = (d) => new Date(d).toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' });
 const drawing = (i, chosen) => disegno(i.type, Object.fromEntries(Object.keys(MIS).map((k) => [k, parseNum(i[k]) ? fmt(parseNum(i[k])) : ''])), chosen);
 
@@ -57,13 +56,16 @@ const screens = {
 
   dati: () => '<div id="out"></div>',
 
-  schema: () => `<section class="card">
+  schema: () => `<section class="card schema">
     <h2 class="t-title-2 serif">Adatta uno schema</h2>
-    <p class="t-secondary">Lo schema è scritto per un’altra tensione? Qui trovi quante maglie avviare con la tua, tenendo la stessa larghezza.</p>
-    <div class="pair">${input('patternGauge', 'Tensione dello schema', 'm', 'Maglie per 10 cm dello schema.')}
-    ${input('patternSts', 'Maglie dello schema', 'm', 'Da avviare, o di un pannello.')}
-    ${input('gauge', 'La tua tensione', 'm', 'Maglie per 10 cm del tuo campione.')}
-    ${input('multiple', 'Multiplo del motivo', 'm', 'Facoltativo: se si ripete ogni 8, scrivi 8.')}</div>
+    <p class="t-secondary">Per avere la stessa larghezza con la tua lana.</p>
+    ${input('patternGauge', 'Quante maglie in 10 cm dice lo schema?', 'maglie')}
+    ${input('patternSts', 'Quante te ne fa avviare?', 'maglie')}
+    ${input('gauge', 'Quante ne vengono a te in 10 cm?', 'maglie')}
+    <details ${parseNum(form.multiple) > 1 ? 'open' : ''}><summary>Il motivo si ripete?</summary>
+      ${input('multiple', 'Ogni quante maglie?', 'maglie')}</details>
+    <details><summary>Vedi un esempio</summary>
+      <p class="hint">Lo schema dice 20 maglie in 10 cm e ne fa avviare 100. A te in 10 cm ne vengono 22: avviane 110 e la larghezza resta 50 cm.</p></details>
   </section><div id="out" aria-live="polite"></div>`,
 
   nuovo: () => {
@@ -124,12 +126,10 @@ function update() {
   }
   if (tab === 'schema') {
     const r = pattern(Object.fromEntries(['patternGauge', 'patternSts', 'gauge', 'multiple'].map((k) => [k, parseNum(form[k])])));
-    out.innerHTML = r ? `<section class="card result">
-      <p><span class="big">${fmt(r.sts)}</span> maglie da avviare</p>
-      <div class="stats">${stat('Larghezza schema', r.widthCm, 'cm')}${stat('Senza adattare', r.unadjustedCm, 'cm')}
-      ${stat('Scarto tensione', r.diffPct, '%')}${stat('Maglie esatte', r.exact, 'maglie')}</div>
-      <p class="t-footnote">Vale per conteggi lineari: maglia rasata, coste, pannelli dritti. Scollature e giromanica vanno rivisti a parte.</p></section>`
-      : `<section class="card"><p>Servono tensione dello schema, maglie dello schema e la tua tensione.</p></section>`;
+    out.innerHTML = r ? `<section class="card result schema">
+      <p class="riassunto">Avvia <b>${fmt(r.sts)}</b> maglie<br><span>${r.madeCm === r.widthCm ? `Verrà largo ${fmt(r.madeCm)} cm, come nello schema.` : `Verrà largo ${fmt(r.madeCm)} cm. Nello schema ${fmt(r.widthCm)} cm.`}</span></p>
+      <details><summary>Buono a sapersi</summary>
+        <p class="hint">${r.unadjustedCm === r.widthCm ? '' : `Avviando ${fmt(parseNum(form.patternSts))} maglie verrebbe ${fmt(r.unadjustedCm)} cm. `}Il conto vale per i pezzi dritti: scollo e giromanica si adattano a parte.</p></details></section>` : '';
   }
 }
 

@@ -32,8 +32,10 @@ export function pattern({ patternGauge, patternSts, gauge, multiple }) {
   const width = patternSts * 10 / patternGauge;
   const exact = width * gauge / 10;
   const round1 = (n) => Math.round(n * 10) / 10;
+  const sts = Math.max(1, Math.round(exact / m)) * m;
   return {
-    sts: Math.max(1, Math.round(exact / m)) * m,
+    sts,
+    madeCm: round1(sts * 10 / gauge), // quanto viene davvero, dopo l'arrotondamento
     exact: Math.round(exact),
     widthCm: round1(width),
     unadjustedCm: round1(patternSts * 10 / gauge),
